@@ -581,9 +581,12 @@ class PagedAttentionCache:
             raise ValueError(f"The allocator for {layer_idx = } is of type {type(allocator).__name__}.")
         return kwargs["read_index"][allocator.index], kwargs["write_index"][allocator.index]
 
-    def get_conv_state(self, layer_idx: int, state_idx: int, kwargs: dict[str, Any]) -> torch.Tensor:
+    def get_conv_state(self, layer_idx: int, state_idx: int = 0, kwargs: dict[str, Any] | None = None) -> torch.Tensor:
         """Returns the conv state for the given layer and state index and updates the kwargs with the right read and
         write indices."""
+        # Only the packed versions of the linear attention ops pass the kwargs, other layers can't use this cache
+        if kwargs is None:
+            raise NotImplementedError(f"Continuous batching does not support the linear attention layer {layer_idx}.")
         # Retrieve the conv state from the allocator
         allocator = self.layer_to_allocator[layer_idx]
         if not isinstance(allocator, LinearAttentionCacheAllocator):
@@ -595,8 +598,13 @@ class PagedAttentionCache:
         # Return the conv state in the shape expected by the conv1d kernel
         return conv_state.transpose(1, 2)
 
-    def get_recurrent_state(self, layer_idx: int, state_idx: int, kwargs: dict[str, Any]) -> torch.Tensor:
+    def get_recurrent_state(
+        self, layer_idx: int, state_idx: int = 0, kwargs: dict[str, Any] | None = None
+    ) -> torch.Tensor:
         """Returns the recurrent state for the given layer and state index."""
+        # Only the packed versions of the linear attention ops pass the kwargs, other layers can't use this cache
+        if kwargs is None:
+            raise NotImplementedError(f"Continuous batching does not support the linear attention layer {layer_idx}.")
         # Retrieve the recurrent state from the allocator
         allocator = self.layer_to_allocator[layer_idx]
         if not isinstance(allocator, LinearAttentionCacheAllocator):

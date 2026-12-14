@@ -19,6 +19,8 @@ from typing import ParamSpec, TypeVar
 
 import torch
 
+from ...cache_utils import Cache
+
 
 # Type hint magic to pass the type hint through the decorator
 P = ParamSpec("P")
@@ -30,14 +32,17 @@ def supports_packed_inference(
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """Decorator to re-route an operation to a version that supports packed sequences for inference, if the `keyword`
     keyword argument is present in the kwargs. By default, the keyword is `cu_seq_lens_q`, which usually indicates
-    packed sequences."""
+    packed sequences. A regular `Cache` does not plan for packed sequences, so calls that get one keep the original
+    function."""
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             is_packed = kwargs.get(keyword) is not None
             is_eval = not torch.is_grad_enabled()
-            return varlen_func(*args, **kwargs) if is_packed and is_eval else func(*args, **kwargs)
+            has_regular_cache = any(isinstance(arg, Cache) for arg in (*args, *kwargs.values()))
+            use_varlen = is_packed and is_eval and not has_regular_cache
+            return varlen_func(*args, **kwargs) if use_varlen else func(*args, **kwargs)
 
         return wrapper
 
